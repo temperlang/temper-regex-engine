@@ -156,6 +156,16 @@ test("empty code points") {
   assert(regex.found("a"));
 }
 
+test("empty alternatives match the empty string") {
+  // Formatted backends emit nothing for these, which matches everywhere.
+  assert(nfa(/(?:)/).found(""));
+  assert(nfa(/(?:)/).found("a"));
+  assert(nfa(/a(?:)b/).found("ab"));
+  assert((nfa(/(?g=)/).find("a").groups["g"].value orelse "missing") == "");
+  assert(TemperRegexNFA.fromRegex(new Or([])).found("a"));
+  assert(TemperRegexNFA.fromRegexDFA(new Or([])).found("a"));
+}
+
 test("word boundary at edge") {
   // Find word boundary alone, including at string edges.
   let regex = nfa(/\b/);

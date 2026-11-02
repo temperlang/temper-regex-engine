@@ -115,6 +115,11 @@ export class TemperRegexNFA(
         input.addNext(fromChars(ls, !regex.negated), output);
       }
       is Or -> do {
+        // RegexFormatter writes no alternatives as nothing at all, which
+        // matches the empty string on backends that format.
+        if (regex.items.isEmpty) {
+          input.addNext(engine.epsilon, output);
+        }
         for (var i = 0; i < regex.items.length; i++) {
           buildRegex(regex.items[i], input, output);
         }

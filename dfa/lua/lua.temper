@@ -14,36 +14,34 @@ export class Lua(
     buf.add(string);
   }
 
-  // Each row is a function from a code point to the next row's index.
+  // Each row is a table from a code point to the next row's index, since big
+  // code sets make an if chain too long for LuaJIT to load.
   public addRow(row: Row): Void {
     let id = row.name.id.toString();
-    addString("rows[${id}] = function(code)\n");
+    addString("rows[${id}] = {");
     for (var i = 0; i < row.keys.length; i++) {
       let key = row.keys[i];
       let target = row.map[key] orelse panic();
-      if (i == 0) {
-        addString("  if ");
-      } else {
-        addString("  elseif ");
-      }
-      addString("code == ${key} then return ${target.id}\n");
+      addString("[${key}]=${target.id},");
     }
-    if (row.keys.length != 0) {
-      addString("  end\n");
-    }
-    addString("  return ${row.other.id}\n");
-    addString("end\n");
+    addString("}\n");
+    addString("others[${id}] = ${row.other.id}\n");
     if (row.ok) {
       addString("ok[${id}] = true\n");
     }
   }
 
   // A loop rather than calls between rows, so long matches can't overflow
-  // the stack.
+  // the stack. It decodes with the same functions as the NFA, so both agree on
+  // any bytes, and those don't need a utf8 library, which LuaJIT lacks and
+  // which raises on invalid text. ASCII skips the calls.
   public addTable(table: Table): Void {
-    addString("local utf8_codepoint = utf8.codepoint\n");
-    addString("local utf8_offset = utf8.offset\n");
+    addString("local temper = package.loaded['temper-core/prelude']\n");
+    addString("local string_byte = string.byte\n");
+    addString("local string_get = temper.string_get\n");
+    addString("local string_next = temper.string_next\n");
     addString("local rows = {}\n");
+    addString("local others = {}\n");
     addString("local ok = {}\n");
     for (var i = 0; i < table.rows.length; i++) {
       addRow(table.rows[i]);
@@ -52,9 +50,14 @@ export class Lua(
     addString("  local row = 0\n");
     addString("  while not ok[row] do\n");
     addString("    if head > #str then return -1 end\n");
-    addString("    local code = utf8_codepoint(str, head)\n");
-    addString("    head = utf8_offset(str, 2, head)\n");
-    addString("    row = rows[row](code)\n");
+    addString("    local code = string_byte(str, head)\n");
+    addString("    if code < 128 then\n");
+    addString("      head = head + 1\n");
+    addString("    else\n");
+    addString("      code = string_get(str, head)\n");
+    addString("      head = string_next(str, head)\n");
+    addString("    end\n");
+    addString("    row = rows[row][code] or others[row]\n");
     addString("  end\n");
     addString("  return head\n");
     addString("end\n");

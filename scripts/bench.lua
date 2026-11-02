@@ -1,3 +1,9 @@
+-- To measure another build of the engine, pass its bundled regex/runtime.lua.
+-- Its preloaded modules take the place of the ones on LUA_PATH.
+if arg[1] ~= nil then
+    dofile(arg[1])
+end
+
 local RegexBench = require('temper-regex-engine/bench').RegexBench
 local regexToString = require('temper-regex-engine/util').regexToString
 
