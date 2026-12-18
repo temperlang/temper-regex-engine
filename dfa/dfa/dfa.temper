@@ -1,3 +1,4 @@
+let { BitVector } = import("std/collections");
 
 let {...} = import("../../nfa/state");
 let {...} = import("../../nfa/matcher");
@@ -6,6 +7,8 @@ let {...} = import("../../util");
 
 export class Target(@noProperty arg: Listed<Int>) {
   public name: Listed<Int> = arg.sorted(fn(x: Int, y: Int): Int { return x - y; });
+  /** The sorted ids as text, by which a table finds a target's row. */
+  public key: String = name.join(",") { x => x.toString() };
   public var id: Int = -1;
 
   public eq(other: Target): Boolean {
@@ -91,33 +94,24 @@ export class Table(
 ) {
   public get targets(): Listed<Target> { targetsVar };
   private var targetsVar: Listed<Target> = targets;
+  /** Each row's index by its name's key, so lookups don't scan the rows. */
+  private byKey: MapBuilder<String, Int> = new MapBuilder<String, Int>();
 
   private update(t: Target): Void {
     if (t.name.length == 0) {
       t.id = -1;
       return;
     }
-    for (var j = 0; j < targets.length; j++) {
-      if (targets[j].eq(t)) {
-        t.id = j;
-        return;
-      }
-    }
-    // TODO Does this actually represent an error on our part?
-    panic();
+    // TODO Does a missing row actually represent an error on our part?
+    t.id = byKey[t.key] orelse panic();
   }
 
   public finish(): Void {
+    // Rows are added once per name, so each name is its row's target.
     let build = new ListBuilder<Target>();
     targetsVar = build;
-    outer: for (var i = 0; i < rows.length; i++) {
+    for (var i = 0; i < rows.length; i++) {
       let row = rows[i];
-      for (var j = 0; j < build.length; j++) {
-        if (build[j].eq(row.name)) {
-          row.name.id = j;
-          continue outer;
-        }
-      }
       row.name.id = i;
       build.add(row.name);
     }
@@ -133,16 +127,12 @@ export class Table(
   }
 
   public has(name: Target): Boolean {
-    for (var i = 0; i < rows.length; i++) {
-      if (rows[i].name.eq(name)) {
-        return true;
-      }
-    }
-    return false;
+    byKey.has(name.key)
   }
 
   public add(row: Row): Void {
     if (!has(row.name)) {
+      byKey[row.name.key] = rows.length;
       rows.add(row);
     }
   }
@@ -188,16 +178,25 @@ class Alphabet {
     }
   }
 
-  public static fromEngine(engine: Engine): Alphabet {
+  /** The code points the engine's sets name, or null if there are too many. */
+  public static fromEngine(engine: Engine): Alphabet? {
     let ret = new Alphabet();
+    var size = 0;
     for (var i = 0; i < engine.states.length; i++) {
       let state = engine.states[i];
       for (var j = 0; j < state.next.length; j++) {
         let {matcher} = state.next[j];
         when (matcher) {
           is ContainsMatcher -> do {
-            for (var k = 0; k < matcher.options.length; k++) {
-              ret.add(matcher.options[k]);
+            let ranges = matcher.ranges;
+            for (var k = 0; k + 1 < ranges.length; k += 2) {
+              size += ranges[k + 1] - ranges[k] + 1;
+              if (size > maxAlphabet) {
+                return null;
+              }
+              for (var code = ranges[k]; code <= ranges[k + 1]; code++) {
+                ret.add(code);
+              }
             }
           }
           is SingleMatcher -> do {
@@ -219,8 +218,14 @@ let isEmptyEdge(matcher: Matcher): Boolean {
   matcher is EpsilonMatcher || matcher is StartGroupMatcher || matcher is EndGroupMatcher
 }
 
+// Each row maps each code point of the alphabet, which is every one the
+// pattern's sets name, so past this many, as for a set of most of Unicode, the
+// NFA works alone. Negated sets add only the code points they leave out.
+let maxAlphabet = 1000;
+
 // Unanchored tables can grow exponentially, as for /a[ab]{20}/, and building
-// one is quadratic in its rows, so past this many the NFA works alone.
+// one takes about its rows times the states in each, so past this many the
+// NFA works alone.
 let maxRows = 500;
 
 /** `target` plus `state` and every state reachable from it by empty edges. */
@@ -238,6 +243,30 @@ let epsilonClosure(state: State, target: Target): Target {
   ret
 }
 
+/** A target being built, which adds each state once, in constant time. */
+class TargetBuilder {
+  private ids: ListBuilder<Int> = new ListBuilder<Int>();
+  private seen: BitVector = new BitVector(0);
+
+  /** Adds `id`, and says whether it wasn't there before. */
+  public add(id: Int): Boolean {
+    let fresh = !seen[id];
+    if (fresh) {
+      seen[id] = true;
+      ids.add(id);
+    }
+    fresh
+  }
+
+  /** The target, with `start`'s states too. */
+  public withStart(start: Target): Target {
+    for (var i = 0; i < start.name.length; i++) {
+      add(start.name[i]);
+    }
+    new Target(ids)
+  }
+}
+
 export class DFA(
   public table: Table,
 ) {
@@ -247,6 +276,9 @@ export class DFA(
 
   public static fromEngine(engine: Engine): DFA? {
     let alphabet = Alphabet.fromEngine(engine);
+    if (alphabet == null) {
+      return null;
+    }
 
     let states = new MapBuilder<Int, State>();
     for (var i = 0; i < engine.states.length; i++) {
@@ -261,22 +293,24 @@ export class DFA(
     var ok = true;
 
     for (var i = 0; i < newTable.rows.length; i++) {
-      if (i == maxRows) {
+      // Anchors and word boundaries need the NFA, so stop building once
+      // one turns up.
+      if (i == maxRows || !ok) {
         return null;
       }
       let row = newTable.rows[i];
 
-      var other = new Target([]);
+      // Targets as they're built, so adding a state doesn't copy them.
+      let other = new TargetBuilder();
       let keys = new ListBuilder<Int>();
-      let map = new MapBuilder<Int, Target>();
+      let map = new MapBuilder<Int, TargetBuilder>();
 
       // Both add toState and its empty-edge closure, stopping at states
       // already added so cycles end.
       let addOther(toState: State): Void {
-        if (other.has(toState.id)) {
+        if (!other.add(toState.id)) {
           return;
         }
-        other = other.and(toState.id);
         for (var j = 0; j < toState.next.length; j++) {
           let {toState as dest, matcher} = toState.next[j];
           if (isEmptyEdge(matcher)) {
@@ -288,14 +322,13 @@ export class DFA(
       }
 
       let add(char: Int, toState: State): Void {
-        let existing = map.getOr(char, noTarget);
-        if (existing.has(toState.id)) {
-          return;
-        }
         if (!map.has(char)) {
           keys.add(char);
+          map[char] = new TargetBuilder();
         }
-        map[char] = existing.and(toState.id);
+        if (!(map[char] orelse panic()).add(toState.id)) {
+          return;
+        }
         for (var j = 0; j < toState.next.length; j++) {
           let {toState as dest, matcher} = toState.next[j];
           if (isEmptyEdge(matcher)) {
@@ -313,17 +346,20 @@ export class DFA(
             // actual chars
             is ContainsMatcher -> do {
               if (matcher.want) {
-                for (var k = 0; k < matcher.options.length; k++) {
-                  add(matcher.options[k], toState);
+                let ranges = matcher.ranges;
+                for (var k = 0; k + 1 < ranges.length; k += 2) {
+                  for (var code = ranges[k]; code <= ranges[k + 1]; code++) {
+                    add(code, toState);
+                  }
                 }
               } else {
                 for (var k = 0; k < alphabet.keys.length; k++) {
                   let chr = alphabet.keys[k];
-                  if (!matcher.bitset[chr]) {
+                  if (!matcher.has(chr)) {
                     add(chr, toState);
                   } else {
                     if (!map.has(chr)) {
-                      map[chr] = new Target([]);
+                      map[chr] = new TargetBuilder();
                       keys.add(chr);
                     }
                   }
@@ -349,21 +385,22 @@ export class DFA(
       }
 
       // A new match can start after any code point.
-      other = other.ands(start);
-      newTable.addEmpty(other);
+      let otherTarget = other.withStart(start);
+      newTable.addEmpty(otherTarget);
 
+      let targets = new MapBuilder<Int, Target>();
       for (var j = 0; j < keys.length; j++) {
         let key = keys[j];
-        let val = (map[key] orelse panic()).ands(start);
-        map[key] = val;
+        let val = (map[key] orelse panic()).withStart(start);
+        targets[key] = val;
         newTable.addEmpty(val);
       }
 
       newTable.rows[i] = new Row(
         row.name,
-        other,
+        otherTarget,
         keys,
-        map,
+        targets,
         row.name.name.getOr(0, -1) == 1
         || row.name.name.getOr(1, -1) == 1
       );

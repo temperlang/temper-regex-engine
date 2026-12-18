@@ -177,3 +177,107 @@ test("word boundary at edge") {
   let r2 = nfa(/.\b/);
   assert(r2.found("a"));
 }
+
+// JavaScript's meaning, which std/regex follows on every backend.
+
+test("space is JavaScript's white space") {
+  let spaces = "\t\n\u{b}\u{c}\r \u{a0}\u{1680}\u{2000}\u{200a}\u{2028}\u{2029}\u{202f}\u{205f}\u{3000}\u{feff}";
+  assert(nfa(/^\s+$/).found(spaces));
+  assert(nfa(/^[\s]+$/).found(spaces));
+  assert(TemperRegexNFA.fromRegexDFA(/^\s+$/.data).found(spaces));
+  assert(TemperRegexNFA.fromRegexDFA(/[\s]/.data).found("x\u{3000}"));
+  assert(!nfa(/[^\s]/).found("\u{a0}"));
+  assert(!nfa(/\s/).found("\u{e}\u{85}\u{180e}\u{200b}"));
+  assert(!TemperRegexNFA.fromRegexDFA(/\s/.data).found("\u{e}\u{85}\u{180e}\u{200b}"));
+  assert(nfa(/[^\s]+/).find("\u{a0}x\u{3000}").full.value == "x");
+}
+
+test("dot is any code point but a line end") {
+  for (var i = 0; i < 2; i++) {
+    let dot = if (i == 0) { nfa(/./) } else { TemperRegexNFA.fromRegexDFA(/./.data) };
+    assert(!dot.found("\n"));
+    assert(!dot.found("\r"));
+    assert(!dot.found("\u{2028}"));
+    assert(!dot.found("\u{2029}"));
+    assert(dot.found("\u{85}"));
+    assert(dot.find("\r🌍").full.value == "🌍");
+  }
+  assert(nfa(/^.$/).found("🌍"));
+}
+
+test("word boundary is ASCII") {
+  assert(nfa(/a\b/).found("aπ"));
+  assert(!nfa(/\bπ/).found("π"));
+  assert(!nfa(/\b/).found("π"));
+  assert(nfa(/\b/).found("πa"));
+}
+
+test("special sets in sets") {
+  assert(nfa(/[a\d]+/).find("x1a2").full.value == "1a2");
+  assert(nfa(/[^\d]+/).find("12ab3").full.value == "ab");
+  assert(TemperRegexNFA.fromRegexDFA(/[a\d]/.data).found("x7"));
+  assert(!TemperRegexNFA.fromRegexDFA(/[\w]/.data).found("é!"));
+}
+
+test("finds at the end of the text") {
+  let text = "ab";
+  let found = nfa(/$/).find(text, text.end);
+  assert(found.full.name == "full");
+  assert(text.countBetween(String.begin, found.full.begin) == 2);
+  assert(nfa(/b*/).find(text, text.end).full.name == "full");
+  assert(nfa(/\b/).find(text, text.next(String.begin)).full.begin == text.end);
+  assert(nfa(/a*$/).found(""));
+  assert(TemperRegexNFA.fromRegexDFA(/x*/.data).find(text, text.end).full.name == "full");
+}
+
+test("replace with an empty match at the end") {
+  let at(regex: TemperRegexNFA, text: String): String {
+    regex.replace(text) { m => "@" }
+  }
+  assert(at(nfa(/a*/), "baa") == "@b@@");
+  assert(at(nfa(/$/), "ab") == "ab@");
+  assert(at(nfa(/b*$/), "abb") == "a@@");
+  assert(at(nfa(/(?:)/), "ab") == "@a@b@");
+  assert(at(nfa(/a|/), "ab") == "@@b@");
+  assert(at(nfa(/x*/), "") == "@");
+  assert(at(TemperRegexNFA.fromRegexDFA(/a*/.data), "baa") == "@b@@");
+  assert(at(TemperRegexNFA.fromRegexDFA(/(?:)/.data), "ab") == "@a@b@");
+}
+
+test("empty groups match the empty string") {
+  for (var i = 0; i < 2; i++) {
+    let make(regex: Regex): TemperRegexNFA {
+      if (i == 0) { nfa(regex) } else { TemperRegexNFA.fromRegexDFA(regex.data) }
+    }
+    assert(make(/(?:)/).found(""));
+    assert(make(/a|(?:)/).found("b"));
+    assert(make(/(?:)/).find("b").full.name == "full");
+    assert(make(/(?g=)/).found(""));
+  }
+}
+
+test("big ranges") {
+  let above = new CodeSet([new CodeRange(0x100, 0x10FFFF)]);
+  let notDigit = new CodeSet([new CodeRange(0, 0x2F), new CodeRange(0x3A, 0x10FFFF)]);
+  for (var i = 0; i < 2; i++) {
+    let make(regex: RegexNode): TemperRegexNFA {
+      if (i == 0) { TemperRegexNFA.fromRegex(regex) } else { TemperRegexNFA.fromRegexDFA(regex) }
+    }
+    assert(make(above).found("aπ"));
+    assert(!make(above).found("aÿ"));
+    assert(make(above).find("a🌍").full.value == "🌍");
+    assert(make(notDigit).find("12ab3").full.value == "a");
+    assert(!make(new CodeSet([new CodeRange(0x100, 0x10FFFF)], true)).found("π🌍"));
+  }
+}
+
+test("long fixed repeats") {
+  let regex = TemperRegexNFA.fromRegexDFA(new Repeat(new CodePoints("a"), 1000, 1000, false));
+  let many = new StringBuilder();
+  for (var i = 0; i < 999; i++) {
+    many.append("a");
+  }
+  let fewer = many.toString();
+  assert(!regex.found("b${fewer}"));
+  assert(regex.found("b${fewer}a"));
+}

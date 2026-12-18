@@ -1,57 +1,90 @@
 let { BitVector } = import("std/collections");
 
-let wordCharsCalc(): BitVector {
-  let bitset = new BitVector(0);
-  for (var i = char'0'; i <= char'9'; i++) {
-    bitset[i] = true;
-  }
-  for (var i = char'A'; i <= char'Z'; i++) {
-    bitset[i] = true;
-  }
-  for (var i = char'a'; i <= char'z'; i++) {
-    bitset[i] = true;
-  }
-  bitset[char'_'] = true;
-  return bitset;
-}
+// Sets of code points are lists of ranges, each its first and last code point,
+// in order and apart, as `[48, 57]` for `\d`. They mean what JavaScript's do.
 
-let spaceCharsCalc(): BitVector {
-  let bitset = new BitVector(0);
-  bitset[char' '] = true;
-  bitset[char'\r'] = true;
-  bitset[char'\n'] = true;
-  bitset[char'\t'] = true;
-  // Vertical tab and form feed.
-  bitset[11] = true;
-  bitset[12] = true;
-  return bitset;
-}
+export let digitRanges: Listed<Int> = [char'0', char'9'];
 
-let digitCharsCalc(): BitVector {
-  let bitset = new BitVector(0);
-  for (var i = char'0'; i <= char'9'; i++) {
-    bitset[i] = true;
-  }
-  return bitset;
-}
+export let wordRanges: Listed<Int> = [
+  char'0', char'9', char'A', char'Z', char'_', char'_', char'a', char'z',
+];
 
-let bitsToList(bitset: BitVector, max: Int): Listed<Int> {
-  let ls = new ListBuilder<Int>();
-  for (var i = 0; i < max; i++) {
-    if (bitset[i]) {
-      ls.add(i);
+/** JavaScript's white space and line ends. */
+export let spaceRanges: Listed<Int> = [
+  // Tab, line feed, vertical tab, form feed, and carriage return.
+  9, 13,
+  char' ', char' ',
+  0xA0, 0xA0,
+  0x1680, 0x1680,
+  0x2000, 0x200A,
+  0x2028, 0x2029,
+  0x202F, 0x202F,
+  0x205F, 0x205F,
+  0x3000, 0x3000,
+  0xFEFF, 0xFEFF,
+];
+
+/** What `.` doesn't match: `\n`, `\r`, U+2028, and U+2029. */
+export let lineEndRanges: Listed<Int> = [
+  char'\n', char'\n', char'\r', char'\r', 0x2028, 0x2029,
+];
+
+/** Whether `ranges` holds `code`, by binary search. */
+export let inRanges(ranges: Listed<Int>, code: Int): Boolean {
+  // Pairs [lo, hi) of the ranges that might hold it.
+  var lo = 0;
+  var hi = ranges.length >> 1;
+  while (lo < hi) {
+    let mid = (lo + hi) >> 1;
+    if (code < ranges[2 * mid]) {
+      hi = mid;
+    } else if (code > ranges[2 * mid + 1]) {
+      lo = mid + 1;
+    } else {
+      return true;
     }
   }
-  return ls;
+  false
 }
 
-export let wordChars = wordCharsCalc();
-export let spaceChars = spaceCharsCalc();
+/**
+ * `codes` as ranges: its pairs of first and last code points, in any order
+ * and maybe overlapping, sorted, with overlapping and touching ones merged.
+ */
+export let normalRanges(codes: Listed<Int>): Listed<Int> {
+  let pairs = new ListBuilder<Pair<Int, Int>>();
+  for (var i = 0; i + 1 < codes.length; i += 2) {
+    // An empty range, as a backwards CodeRange gives, holds nothing.
+    if (codes[i] <= codes[i + 1]) {
+      pairs.add(new Pair(codes[i], codes[i + 1]));
+    }
+  }
+  let sorted = pairs.sorted { a, b => a.key - b.key };
+  let ret = new ListBuilder<Int>();
+  for (var i = 0; i < sorted.length; i++) {
+    let { key as min, value as max } = sorted[i];
+    let last = ret.length - 1;
+    if (last > 0 && min <= ret[last] + 1) {
+      if (max > ret[last]) {
+        ret[last] = max;
+      }
+    } else {
+      ret.add(min);
+      ret.add(max);
+    }
+  }
+  ret
+}
 
-export let wordCharsList = bitsToList(wordChars, 128);
-export let spaceCharsList = bitsToList(spaceChars, 128);
-export let digitCharsList = bitsToList(digitCharsCalc(), 128);
+let wordChars = do {
+  let bitset = new BitVector(128);
+  for (var i = 0; i < 128; i++) {
+    bitset[i] = inRanges(wordRanges, i);
+  }
+  bitset
+};
 
+/** Whether `c` is a word code point for `\b`, which is ASCII, as `\w` is. */
 export let isWordChar(c: Int): Boolean {
-  return wordChars[c] || c >= 256;
+  return wordChars[c];
 }

@@ -59,17 +59,17 @@ First install luamin into this directory.
 npm install luamin@1.0.4
 ```
 
-Then you can run the following.
+Then you can run the following. The bundle has only the modules
+`TemperRegexNFA` needs, not the bench or tests.
 
 ```bash
-temper build
+temper build -b lua
 
 lua bundler.lua bundle.lua \
     temper.out/lua/temper-regex-engine/ctype.lua \
     temper.out/lua/temper-regex-engine/dfa/dfa.lua \
     temper.out/lua/temper-regex-engine/dfa/javascript.lua \
     temper.out/lua/temper-regex-engine/dfa/lua.lua \
-    temper.out/lua/temper-regex-engine/init.lua \
     temper.out/lua/temper-regex-engine/nfa/engine.lua \
     temper.out/lua/temper-regex-engine/nfa/matcher.lua \
     temper.out/lua/temper-regex-engine/nfa/nfa.lua \
@@ -82,4 +82,7 @@ node scripts/minify.mjs bundle.lua bundle.min.lua
 ```
 
 Temper's Lua backend uses the result as
-`be-lua/src/commonMain/resources/lang/temper/be/lua/temper-core/regex/runtime.lua`.
+`crates/temper-be-lua/runtime/temper-core/regex/runtime.lua`, which
+`temper.regexformatter_regexformat` in its `temper-core/init.lua` loads.
+Build with the Temper that will bundle it, since the bundle calls its
+`temper-core` functions.

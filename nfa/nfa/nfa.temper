@@ -26,11 +26,11 @@ let withScan(regex: RegexNode, makeScan: ScanMaker): TemperRegexNFA {
   nfa
 }
 
-let setChars(special: SpecialSet): Listed<Int> {
+let setRanges(special: SpecialSet): Listed<Int> {
   when (special) {
-    Digit -> digitCharsList;
-    Space -> spaceCharsList;
-    else -> wordCharsList;
+    Digit -> digitRanges;
+    Space -> spaceRanges;
+    else -> wordRanges;
   }
 }
 
@@ -98,20 +98,21 @@ export class TemperRegexNFA(
           let subRegex = regex.items[j];
           when (subRegex) {
             is CodeRange -> do {
-              for (var i = subRegex.min; i <= subRegex.max; i++) {
-                ls.add(i);
-              }
+              ls.add(subRegex.min);
+              ls.add(subRegex.max);
             }
             is CodePoints -> do {
               let split = subRegex.value.split("");
               for (var i = 0; i < split.length ; i++) {
-                ls.add(split[i][String.begin]);
+                let code = split[i][String.begin];
+                ls.add(code);
+                ls.add(code);
               }
             }
-            is SpecialSet -> ls.addAll(setChars(subRegex));
+            is SpecialSet -> ls.addAll(setRanges(subRegex));
           }
         }
-        input.addNext(fromChars(ls, !regex.negated), output);
+        input.addNext(fromRanges(ls, !regex.negated), output);
       }
       is Or -> do {
         // RegexFormatter writes no alternatives as nothing at all, which
@@ -178,8 +179,8 @@ export class TemperRegexNFA(
       Begin -> input.addNext(new BeginMatcher(), output);
       End -> input.addNext(new EndMatcher(), output);
       WordBoundary -> input.addNext(new WordBoundaryMatcher(), output);
-      Dot -> input.addNext(fromChars([char'\n'], false), output);
-      is SpecialSet -> input.addNext(fromChars(setChars(regex), true), output);
+      Dot -> input.addNext(fromRanges(lineEndRanges, false), output);
+      is SpecialSet -> input.addNext(fromRanges(setRanges(regex), true), output);
     }
   }
 

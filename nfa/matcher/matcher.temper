@@ -6,7 +6,7 @@ let { ... } = import("../../util");
 let noMatch: List<StringIndex> = [];
 
 export let charCodeMatcher(c: Int): Matcher {
-  return fromChars([c], true);
+  return new SingleMatcher(c);
 }
 
 export interface Matcher {
@@ -60,15 +60,13 @@ export class WordBoundaryMatcher extends Matcher {
   }
 }
 
-export let fromChars(options: Listed<Int>, want: Boolean): Matcher {
-  if (options.length == 1 && want) {
-    return new SingleMatcher(options[0]);
+/** Matches the code points in `ranges`, as ctype lists them, or unless `want`, the others. */
+export let fromRanges(ranges: Listed<Int>, want: Boolean): Matcher {
+  let normal = normalRanges(ranges);
+  if (want && normal.length == 2 && normal[0] == normal[1]) {
+    return new SingleMatcher(normal[0]);
   }
-  let bitset = new BitVector(0);
-  for (var i = 0; i < options.length; i++) {
-    bitset[options[i]] = true;
-  }
-  return new ContainsMatcher(bitset, options, want);
+  return new ContainsMatcher(normal, want);
 }
 
 export class SingleMatcher(
@@ -87,13 +85,22 @@ export class SingleMatcher(
   }
 }
 
+// Sets keep ranges, not their code points, since one may hold most of Unicode.
 export class ContainsMatcher(
-  public bitset: BitVector,
-  public options: Listed<Int>,
+  /** Sorted and apart, as `normalRanges` gives them. */
+  public ranges: Listed<Int>,
   public want: Boolean,
 ) extends Matcher {
+  // ASCII, most text, by table, and the rest by search.
+  private ascii: BitVector = asciiBits(ranges);
+
+  /** Whether the set holds `code`, whether or not it's wanted. */
+  public has(code: Int): Boolean {
+    if (code < 128) { ascii[code] } else { inRanges(ranges, code) }
+  }
+
   public matches(str: String, index: StringIndex): StringIndexOption {
-    if (index < str.end && bitset[str[index]] == want) {
+    if (index < str.end && has(str[index]) == want) {
       return str.next(index);
     } else {
       return StringIndex.none;
@@ -101,13 +108,28 @@ export class ContainsMatcher(
   }
 
   public toString(): String {
-    let inner = options.join("", chr);
+    let inner = new ListBuilder<String>();
+    for (var i = 0; i + 1 < ranges.length; i += 2) {
+      inner.add(chr(ranges[i]));
+      if (ranges[i + 1] != ranges[i]) {
+        inner.add("-${chr(ranges[i + 1])}");
+      }
+    }
+    let joined = inner.join("") { s => s };
     if (!want) {
-      return "[^${inner}]";
+      return "[^${joined}]";
     } else {
-      return "[${inner}]";
+      return "[${joined}]";
     }
   }
+}
+
+let asciiBits(ranges: Listed<Int>): BitVector {
+  let bits = new BitVector(128);
+  for (var i = 0; i < 128; i++) {
+    bits[i] = inRanges(ranges, i);
+  }
+  bits
 }
 
 export class StartGroupMatcher(

@@ -60,4 +60,12 @@ do
     assert(not re:found('a'))
 end
 
+do
+    -- So does a long one, which made Lua's load give up when each row was a
+    -- local. Only scanners with fewer rows than the DFA's limit get made.
+    local re = compile(regex.Repeat(regex.CodePoints('a'), 400, 400, false))
+    assert(re:found('b' .. string.rep('a', 400)))
+    assert(not re:found('b' .. string.rep('a', 399)))
+end
+
 print('ok')
