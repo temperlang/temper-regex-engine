@@ -7,35 +7,33 @@ per search. When a pattern has no anchors, a DFA also answers `found` on its
 own and ends other searches early when nothing matches. It works on backends
 without regex engines in them (like lua).
 
-## Example testing
-
-Add this import to config.temper.md:
-
-```ts
-    import("https://github.com/temperlang/temper-regex-parser/tree/regex-range");
-```
-
-Because remote imports still can be unstable, this is isn't included by default,
-but it's needed for test code to run. Remote imports sometimes hang temper
-builds, and we need to fix that.
-
-Set up your environment for testing Lua:
+## Testing
 
 ```bash
+temper test
+```
+
+runs the tests in `nfa/test` on every backend. They build patterns from
+regex literals, so they need no other library.
+
+The Lua scripts in `scripts/` run on a Lua build. `scripts/test.lua` also
+parses patterns with
+[temper-regex-parser](https://github.com/temperlang/temper-regex-parser),
+so build both libraries in one work root: a directory holding a checkout of
+each, beside each other.
+
+```bash
+cd regex  # holds temper-regex-engine/ and temper-regex-parser/
+temper build -b lua
 export LUA_PATH="temper.out/lua/?.lua;temper.out/lua/?/init.lua"
-# TODO Setup for other backends.
+lua temper-regex-engine/scripts/test.lua
+lua temper-regex-engine/scripts/test-bytes.lua
 ```
 
-Then run:
+Benchmarks run the same way:
 
 ```
-temper build
-```
-
-Finally, try test scripts:
-
-```
-$ lua ./scripts/bench.lua
+$ lua temper-regex-engine/scripts/bench.lua
 ::found
 Temper: 306.05
 Opt: 396.2

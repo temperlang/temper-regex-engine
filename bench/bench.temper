@@ -6,9 +6,22 @@ let { ... } = import("../util");
 let { ... } = import("../nfa/nfa");
 let { ... } = import("../native");
 
+/** Makes one engine's regex from a node. */
+@fun export interface RegexMaker(re: RegexNode): TemperRegex;
+
+/** The time in milliseconds since some fixed moment. */
+@fun export interface Clock(): Float64;
+
+@fun export interface SingleResultHandler(result: SingleResult): Void;
+
+@fun export interface EngineResultHandler(result: EngineResult): Void;
+
+/** Whether one use of `tcre` on `str` found anything. */
+@fun interface Check(tcre: TemperRegex, str: String): Boolean;
+
 class Engine(
   public name: String,
-  public cons: fn(RegexNode): TemperRegex,
+  public cons: RegexMaker,
 ) {
   public invoke(re: RegexNode): TemperRegex {
     return cons(re);
@@ -42,17 +55,17 @@ let find(tcre: TemperRegex, str: String): Boolean {
 }
 
 export class RegexBench(
-  private time: fn(): Float64,
+  private time: Clock,
 ) {
   private engines: ListBuilder<Engine> = new ListBuilder<Engine>();
   private checks: ListBuilder<String> = new ListBuilder<String>();
   private regex: ListBuilder<RegexNode> = new ListBuilder<RegexNode>();
-  private var onSingleResultCallback: fn(SingleResult): Void =
+  private var onSingleResultCallback: SingleResultHandler =
     fn(r: SingleResult): Void {};
-  private var onEngineResultCallback: fn(EngineResult): Void =
+  private var onEngineResultCallback: EngineResultHandler =
     fn(r: EngineResult): Void {};
   private timePerRunInternal: Float64 = 1000.0;
-  private var isFound: fn(TemperRegex, String): Boolean = find;
+  private var isFound: Check = find;
 
   public useFind(): Void {
     isFound = find;
@@ -79,11 +92,11 @@ export class RegexBench(
     };
   }
 
-  public onSingleResult(v: fn(SingleResult): Void): Void {
+  public onSingleResult(v: SingleResultHandler): Void {
     onSingleResultCallback = v;
   }
 
-  public onEngineResult(v: fn(EngineResult): Void): Void {
+  public onEngineResult(v: EngineResultHandler): Void {
     onEngineResultCallback = v;
   }
 
@@ -140,7 +153,7 @@ export class RegexBench(
     addEngineNFA();
   }
 
-  public addEngine(name: String, cb: fn(RegexNode): TemperRegex): Void {
+  public addEngine(name: String, cb: RegexMaker): Void {
     engines.add(new Engine(name, cb));
   }
 
@@ -175,7 +188,7 @@ export class RegexBench(
     );
   }
 
-  public addEngineLua(load: fn(String): fn(String, StringIndex): StringIndexOption): Void {
+  public addEngineLua(load: ScanLoader): Void {
     addEngine(
       "Opt",
       fn(regex: RegexNode): TemperRegex {
@@ -184,7 +197,7 @@ export class RegexBench(
     );
   }
 
-  public addEngineJavascript(eval: fn(String): fn(String, StringIndex): StringIndexOption): Void {
+  public addEngineJavascript(eval: ScanLoader): Void {
     addEngine(
       "Opt",
       fn(regex: RegexNode): TemperRegex {

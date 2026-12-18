@@ -10,7 +10,7 @@ export class TemperRegexNative(@noProperty re: RegexNode) extends TemperRegex {
     return data.split(text);
   }
 
-  public replace(text: String, format: fn(Match): String): String {
+  public replace(text: String, format: Replacer): String {
     return data.replace(text, format);
   }
 
@@ -19,6 +19,6 @@ export class TemperRegexNative(@noProperty re: RegexNode) extends TemperRegex {
   }
 
   public find(text: String, begin: StringIndex = String.begin): Match {
-    return data.find(text, begin) orelse bogusMatch();
+    return data.find(text, begin) ?? bogusMatch();
   }
 }

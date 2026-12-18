@@ -1,6 +1,7 @@
+let { BitVector } = import("std/collections");
 
-let wordCharsCalc(): DenseBitVector {
-  let bitset = new DenseBitVector(0);
+let wordCharsCalc(): BitVector {
+  let bitset = new BitVector(0);
   for (var i = char'0'; i <= char'9'; i++) {
     bitset[i] = true;
   }
@@ -14,8 +15,8 @@ let wordCharsCalc(): DenseBitVector {
   return bitset;
 }
 
-let spaceCharsCalc(): DenseBitVector {
-  let bitset = new DenseBitVector(0);
+let spaceCharsCalc(): BitVector {
+  let bitset = new BitVector(0);
   bitset[char' '] = true;
   bitset[char'\r'] = true;
   bitset[char'\n'] = true;
@@ -26,15 +27,15 @@ let spaceCharsCalc(): DenseBitVector {
   return bitset;
 }
 
-let digitCharsCalc(): DenseBitVector {
-  let bitset = new DenseBitVector(0);
+let digitCharsCalc(): BitVector {
+  let bitset = new BitVector(0);
   for (var i = char'0'; i <= char'9'; i++) {
     bitset[i] = true;
   }
   return bitset;
 }
 
-let bitsToList(bitset: DenseBitVector, max: Int): Listed<Int> {
+let bitsToList(bitset: BitVector, max: Int): Listed<Int> {
   let ls = new ListBuilder<Int>();
   for (var i = 0; i < max; i++) {
     if (bitset[i]) {

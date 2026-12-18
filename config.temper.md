@@ -1,8 +1,3 @@
-# Temper Regex Parser
+# Temper Regex Engine
 
     export let name = "temper-regex-engine";
-
-    import("./bench");
-
-    import("./nfa/nfa");
-

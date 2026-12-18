@@ -80,7 +80,7 @@ export class Row(
       let valueStr = (map[key] orelse panic()).toString();
       return "\n  ${keyStr} => ${valueStr}";
     });
-    let elseStr = "\n  else => ${other.toString()}"
+    let elseStr = "\n  else => ${other.toString()}";
     return "${nameStr}:${mapStr}${elseStr}";
   }
 }

@@ -2,7 +2,7 @@
 let { ... } = import("std/regex");
 
 export interface TemperRegex {
-  public replace(text: String, format: fn(Match): String): String;
+  public replace(text: String, format: Replacer): String;
   public split(text: String): Listed<String>;
   public found(text: String): Boolean;
   // Implementations default a null begin to String.begin. Declaring that here

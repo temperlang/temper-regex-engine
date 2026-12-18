@@ -9,28 +9,27 @@ let { ... } = import("../../dfa/lua");
 let { ... } = import("../../dfa/javascript");
 let { ... } = import("../../dfa/dfa");
 let { ... } = import("../../ctype");
-import("../test");
+
+/** Makes a `Scan` from a DFA's table. */
+@fun interface ScanMaker(table: Table): Scan;
+
+/** Loads a `Scan` from source code, as `Lua` or `Javascript` writes it. */
+@fun export interface ScanLoader(source: String): Scan;
 
 /** An NFA for `regex`, scanning with `makeScan` of its DFA if it has one. */
-let withScan(
-  regex: RegexNode,
-  makeScan: fn(Table): fn(String, StringIndex): StringIndexOption,
-): TemperRegexNFA {
+let withScan(regex: RegexNode, makeScan: ScanMaker): TemperRegexNFA {
   let nfa = TemperRegexNFA.fromRegex(regex);
   let dfa = DFA.fromEngine(nfa.engine);
   if (dfa != null) {
-    let scan = makeScan(dfa.table);
-    nfa.engine.scan = fn(str: String, from: StringIndex): StringIndexOption {
-      scan(str, from)
-    };
+    nfa.engine.scan = makeScan(dfa.table);
   }
   nfa
 }
 
 let setChars(special: SpecialSet): Listed<Int> {
   when (special) {
-    is DigitSpecial -> digitCharsList;
-    is SpaceSpecial -> spaceCharsList;
+    Digit -> digitCharsList;
+    Space -> spaceCharsList;
     else -> wordCharsList;
   }
 }
@@ -56,11 +55,11 @@ export class TemperRegexNFA(
     }
   }
 
-  public static fromRegexLua(regex: RegexNode, load: fn(String): fn(String, StringIndex): StringIndexOption): TemperRegexNFA {
+  public static fromRegexLua(regex: RegexNode, load: ScanLoader): TemperRegexNFA {
     withScan(regex) { table => load(Lua.fromTable(table)) }
   }
 
-  public static fromRegexJavascript(regex: RegexNode, load: fn(String): fn(String, StringIndex): StringIndexOption): TemperRegexNFA {
+  public static fromRegexJavascript(regex: RegexNode, load: ScanLoader): TemperRegexNFA {
     withScan(regex) { table => load(Javascript.fromTable(table)) }
   }
 
@@ -176,15 +175,15 @@ export class TemperRegexNFA(
           }
         }
       }
-      is BeginSpecial -> input.addNext(new BeginMatcher(), output);
-      is EndSpecial -> input.addNext(new EndMatcher(), output);
-      is WordBoundarySpecial -> input.addNext(new WordBoundaryMatcher(), output);
-      is DotSpecial -> input.addNext(fromChars([char'\n'], false), output);
+      Begin -> input.addNext(new BeginMatcher(), output);
+      End -> input.addNext(new EndMatcher(), output);
+      WordBoundary -> input.addNext(new WordBoundaryMatcher(), output);
+      Dot -> input.addNext(fromChars([char'\n'], false), output);
       is SpecialSet -> input.addNext(fromChars(setChars(regex), true), output);
     }
   }
 
-  public replace(text: String, format: fn(Match): String): String {
+  public replace(text: String, format: Replacer): String {
     return engine.replace(text, format);
   }
 

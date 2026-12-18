@@ -1,3 +1,4 @@
+let { BitVector } = import("std/collections");
 
 let { ... } = import("std/regex");
 let { ... } = import("../state");
@@ -107,7 +108,7 @@ export class Engine {
     null
   }
 
-  public replace(str: String, replacer: fn(Match): String): String {
+  public replace(str: String, replacer: Replacer): String {
     let ret = new StringBuilder();
     var last = String.begin;
     var from = String.begin;
@@ -234,13 +235,13 @@ export class Engine {
 class Marks(
   private stateCount: Int,
 ) {
-  private byState: ListBuilder<DenseBitVector> = new ListBuilder<DenseBitVector>();
+  private byState: ListBuilder<BitVector> = new ListBuilder<BitVector>();
 
   /** Marks the pair, and says whether it was unmarked before. */
   public mark(state: State, pos: Int): Boolean {
     if (byState.isEmpty) {
       for (var i = 0; i < stateCount; i++) {
-        byState.add(new DenseBitVector(0));
+        byState.add(new BitVector(0));
       }
     }
     let bits = byState[state.id];

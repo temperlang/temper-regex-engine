@@ -1,3 +1,4 @@
+let { BitVector } = import("std/collections");
 
 let { ... } = import("../../ctype");
 let { ... } = import("../../util");
@@ -63,7 +64,7 @@ export let fromChars(options: Listed<Int>, want: Boolean): Matcher {
   if (options.length == 1 && want) {
     return new SingleMatcher(options[0]);
   }
-  let bitset = new DenseBitVector(0);
+  let bitset = new BitVector(0);
   for (var i = 0; i < options.length; i++) {
     bitset[options[i]] = true;
   }
@@ -87,7 +88,7 @@ export class SingleMatcher(
 }
 
 export class ContainsMatcher(
-  public bitset: DenseBitVector,
+  public bitset: BitVector,
   public options: Listed<Int>,
   public want: Boolean,
 ) extends Matcher {

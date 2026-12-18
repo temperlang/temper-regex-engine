@@ -1,10 +1,16 @@
 
 let {...} = import("std/regex");
 
-export let regexToString(base: RegexNode): String throws Bubble {
+/** Why `regexToString` can't write a node. */
+export sealed interface RegexToStringError extends Error {}
+
+/** A node std/regex doesn't define, or a code point that isn't one. */
+export class UnwritableNode extends RegexToStringError {}
+
+export let regexToString(base: RegexNode): String throws RegexToStringError {
   when (base) {
     is Capture -> do {
-      return "(?${base.name}=${regexToString(base.item)})";
+      return "(?${base.name}=${try regexToString(base.item)})";
     }
     is CodePoints -> do {
       return base.value;
@@ -15,10 +21,12 @@ export let regexToString(base: RegexNode): String throws Bubble {
         let subBase = base.items[j];
         when (subBase) {
           is CodeRange -> do {
-            ret.add("${String.fromCodePoint(subBase.min)}-${String.fromCodePoint(subBase.max)}");
+            let min = String.fromCodePoint(subBase.min) orelse throw new UnwritableNode();
+            let max = String.fromCodePoint(subBase.max) orelse throw new UnwritableNode();
+            ret.add("${min}-${max}");
           }
           else -> do {
-            ret.add(regexToString(subBase));
+            ret.add(try regexToString(subBase));
           }
         }
       }
@@ -27,20 +35,8 @@ export let regexToString(base: RegexNode): String throws Bubble {
     }
     is Or -> do {
       let ret = new MapBuilder<String, Boolean>();
-      let add(ent: RegexNode): Void throws Bubble {
-        when (ent) {
-          is Or -> do {
-            for (var i = 0; i < ent.items.length; i++) {
-              add(ent.items[i]);
-            }
-          }
-          else -> do {
-            ret[regexToString(ent)] = true;
-          }
-        }
-      }
       for (var i = 0; i < base.items.length; i++) {
-        add(base.items[i]);
+        try addAlternatives(ret, base.items[i]);
       }
       let mid = ret.toList().join("|", fn(p: Pair<String, Boolean>): String {
         return p.key;
@@ -66,7 +62,7 @@ export let regexToString(base: RegexNode): String throws Bubble {
       } else {
         ""
       };
-      let str = regexToString(base.item);
+      let str = try regexToString(base.item);
       let item = base.item;
       // Temper captures need names, so plain groups are written `(?:...)`.
       let pat = when (item) {
@@ -87,18 +83,36 @@ export let regexToString(base: RegexNode): String throws Bubble {
       // Can't use join directly if regexToString is bubbly.
       let strings = new ListBuilder<String>();
       for (var i = 0; i < base.items.length; i += 1) {
-        strings.add(regexToString(base.items[i]));
+        strings.add(try regexToString(base.items[i]));
       }
       return strings.join("") { x => x };
     }
-    is BeginSpecial -> return "^";
-    is DotSpecial -> return ".";
-    is EndSpecial -> return "$";
-    is WordBoundarySpecial -> return "\\b";
-    is DigitSpecial -> return "\\d";
-    is SpaceSpecial -> return "\\s";
-    is WordSpecial -> return "\\w";
-    else -> return bubble();
+    Begin -> return "^";
+    Dot -> return ".";
+    End -> return "$";
+    WordBoundary -> return "\\b";
+    Digit -> return "\\d";
+    Space -> return "\\s";
+    Word -> return "\\w";
+    else -> throw new UnwritableNode();
+  }
+}
+
+// Not local to regexToString, since the C++ backend can't yet translate local
+// functions that both recurse and declare errors.
+let addAlternatives(
+  ret: MapBuilder<String, Boolean>,
+  ent: RegexNode,
+): Void throws RegexToStringError {
+  when (ent) {
+    is Or -> do {
+      for (var i = 0; i < ent.items.length; i++) {
+        try addAlternatives(ret, ent.items[i]);
+      }
+    }
+    else -> do {
+      ret[try regexToString(ent)] = true;
+    }
   }
 }
 
