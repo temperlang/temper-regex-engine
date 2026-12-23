@@ -17,7 +17,8 @@ local bench = RegexBench(clock);
 bench:addRegexDefaults();
 bench:addCheckDefaults();
 
-local load = load or loadstring
+-- Lua 5.1 has a load that takes only functions, and loadstring for text.
+local load = loadstring or load
 
 bench:addEngineTemper();
 bench:addEngineLua(function(str)

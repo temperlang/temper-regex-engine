@@ -105,7 +105,9 @@ export class RegexBench(
     addRegex(/(a+a)+a/.data);
     addRegex(/([Hh][eu]l+l)/.data);
     addRegex(/[^h]i/.data);
-    addRegex(/a+(?b=b+)c((?d=d)|(?e=e))+/.data);
+    // No captures for d and e: std rejects a capture that may take no part
+    // in a pass of its repeat.
+    addRegex(/a+(?b=b+)c(d|e)+/.data);
     addRegex(/.*[el].*[le].*/.data);
   }
 

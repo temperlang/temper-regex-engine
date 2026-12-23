@@ -102,7 +102,13 @@ test("captures come from the matching path") {
 }
 
 test("groups come in pattern order") {
-  let found = nfa(/(?:(?a=x)|(?b=y))+/).find("yx");
+  // (?:(?a=x)|(?b=y))+, built here since std rejects it as a literal: a
+  // capture in a repeat that may take no part in a pass.
+  let pattern = oneOrMore(new Or([
+    new Capture("a", new CodePoints("x")),
+    new Capture("b", new CodePoints("y")),
+  ]));
+  let found = TemperRegexNFA.fromRegex(pattern).find("yx");
   assert(found.groups.keys().join(",") { k => k } == "a,b");
 }
 
@@ -143,7 +149,7 @@ test("charset member after charset") {
   let standard = new Sequence([
     oneOrMore(new CodeSet([new CodePoints("12")])),
     new CodePoints("1"),
-  ]).compiled();
+  ]).compiled() orelse panic();
   // The [12]+ part can match until the end, but it shouldn't.
   assert(standard.found("121"));
   // And one specifically from this library.

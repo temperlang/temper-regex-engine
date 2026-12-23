@@ -6,7 +6,8 @@
 local regex = require('std/regex')
 local TemperRegexNFA = require('temper-regex-engine/nfa/nfa').TemperRegexNFA
 
-local load = load or loadstring
+-- Lua 5.1 has a load that takes only functions, and loadstring for text.
+local load = loadstring or load
 
 local function compile(node)
     return TemperRegexNFA.fromRegexLua(node, function(str)
